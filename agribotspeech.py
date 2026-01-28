@@ -1,21 +1,19 @@
 
 import streamlit as st
-import google.generativeai as genai
 import speech_recognition as sr
 from gtts import gTTS
 import io
 import base64
 import os
-import uuid
 from dotenv import load_dotenv
+from groq import Groq
 
 # Load environment variables
 load_dotenv()
-api_key = os.getenv("GEMINI_API_KEY")
+groq_api_key = os.getenv("GROQ_API_KEY")
 
-# Configure Gemini
-genai.configure(api_key=api_key)
-model = genai.GenerativeModel('gemini-2.0-flash')
+# Configure Groq
+client = Groq(api_key=groq_api_key)
 
 def record_audio(language='en-IN'):
     recognizer = sr.Recognizer()
@@ -61,26 +59,36 @@ def text_to_speech(text, language):
 def is_agriculture_related(text):
     prompt = f"""
     Determine if the input relates to agriculture, farming, crops, weather, soil, fertilizers, or farmers.
-    Respond with 'yes' or 'no'.
+    Respond with only 'yes' or 'no'.
 
     Input: {text}
     """
     try:
-        response = model.generate_content(prompt)
-        return response.text.strip().lower() == 'yes'
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[{"role": "user", "content": prompt}],
+            temperature=0.1,
+            max_tokens=10
+        )
+        return response.choices[0].message.content.strip().lower() == 'yes'
     except Exception as e:
         st.error(f"Error in semantic analysis: {str(e)}")
-        return False
+        return True  # Allow by default if check fails
 
 def generate_response(prompt, lang):
     try:
         context = {
-            'en': "Respond in English as an agricultural expert: ",
-            'hi': "हिंदी में कृषि विशेषज्ञ के रूप में उत्तर दें: "
+            'en': "You are an agricultural expert. Respond in English with practical farming advice: ",
+            'hi': "आप एक कृषि विशेषज्ञ हैं। हिंदी में व्यावहारिक कृषि सलाह के साथ उत्तर दें: "
         }[lang]
         
-        response = model.generate_content(context + prompt)
-        return response.text
+        response = client.chat.completions.create(
+            model="llama-3.3-70b-versatile",
+            messages=[{"role": "user", "content": context + prompt}],
+            temperature=0.7,
+            max_tokens=1024
+        )
+        return response.choices[0].message.content
     except Exception as e:
         return f"Error: {str(e)}"
 
